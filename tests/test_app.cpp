@@ -77,6 +77,8 @@ TEST_CASE("validate email format with one @ and dot after") {
     CHECK_FALSE(IsValidEmail("@start.com"));
     CHECK_FALSE(IsValidEmail("ana@farapunct"));
     CHECK_FALSE(IsValidEmail("ana@@example.com"));
+    CHECK_FALSE(IsValidEmail("ana@.com"));
+    CHECK_FALSE(IsValidEmail("ana@example."));
 }
 
 TEST_CASE("validate phone requires 10 digits optional leading plus") {
@@ -162,4 +164,60 @@ TEST_CASE("store filters contacts by category and query substring case-insensiti
     REQUIRE(combined.size() == 1);
     CHECK(combined[0].name == "Ana Pop");
     CHECK(combined[0].category == "work");
+}
+
+TEST_CASE("store deletes contact and frees its email without reusing id") {
+    Store store;
+    const auto first = store.AddContact("Ana Pop", "ana@example.com", "0722334455", "work");
+    CHECK(first.id == 1);
+
+    CHECK(store.DeleteContact(1));
+    CHECK_FALSE(store.GetContact(1).has_value());
+    CHECK_FALSE(store.HasEmail("ana@example.com"));
+
+    // Deleting a non-existent id returns false
+    CHECK_FALSE(store.DeleteContact(1));
+    CHECK_FALSE(store.DeleteContact(999));
+
+    // New contact with same email gets next monotonic id
+    const auto second = store.AddContact("Ana Pop", "ana@example.com", "0722334455", "work");
+    CHECK(second.id == 2);
+}
+
+TEST_CASE("store stats counts total and breakdown by category") {
+    Store store;
+
+    const auto empty_json = StatsToJson(store.GetStats());
+    CHECK(empty_json["total"] == 0);
+    CHECK(empty_json["by_category"]["family"] == 0);
+    CHECK(empty_json["by_category"]["friends"] == 0);
+    CHECK(empty_json["by_category"]["work"] == 0);
+    CHECK(empty_json["by_category"]["other"] == 0);
+
+    store.AddContact("Ana Pop", "ana@example.com", "0722334455", "work");
+    store.AddContact("Bogdan Pop", "bogdan@example.com", "0744112233", "work");
+    store.AddContact("Clara Ionescu", "clara@example.com", "0755112233", "friends");
+
+    const auto populated_json = StatsToJson(store.GetStats());
+    CHECK(populated_json["total"] == 3);
+    CHECK(populated_json["by_category"]["work"] == 2);
+    CHECK(populated_json["by_category"]["friends"] == 1);
+    CHECK(populated_json["by_category"]["family"] == 0);
+    CHECK(populated_json["by_category"]["other"] == 0);
+
+    store.DeleteContact(1);
+    const auto after_delete_json = StatsToJson(store.GetStats());
+    CHECK(after_delete_json["total"] == 2);
+    CHECK(after_delete_json["by_category"]["work"] == 1);
+}
+
+TEST_CASE("contact serialization includes all expected fields") {
+    const Contact contact{7, "Maria Stan", "Maria@Example.com", "+0722334455", "other"};
+    const auto json = ContactToJson(contact);
+
+    CHECK(json["id"] == 7);
+    CHECK(json["name"] == "Maria Stan");
+    CHECK(json["email"] == "Maria@Example.com");
+    CHECK(json["phone"] == "+0722334455");
+    CHECK(json["category"] == "other");
 }

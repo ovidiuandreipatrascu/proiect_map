@@ -82,15 +82,26 @@ int main() {
         response.set_content(ContactToJson(contact).dump(), "application/json; charset=utf-8");
     });
 
+    auto send_not_found = [](httplib::Response& response, const std::string& message) {
+        response.status = 404;
+        response.set_content(ErrorBody("not_found", message).dump(), "application/json; charset=utf-8");
+    };
+
     // Theme 1: Contact Agenda - GET /contacts
     server.Get("/contacts", [&](const httplib::Request& request, httplib::Response& response) {
         std::optional<std::string> category = std::nullopt;
         if (request.has_param("category")) {
-            category = request.get_param_value("category");
+            const auto val = request.get_param_value("category");
+            if (!val.empty()) {
+                category = val;
+            }
         }
         std::optional<std::string> q = std::nullopt;
         if (request.has_param("q")) {
-            q = request.get_param_value("q");
+            const auto val = request.get_param_value("q");
+            if (!val.empty()) {
+                q = val;
+            }
         }
 
         const auto contacts = store.GetContacts(category, q);
@@ -104,18 +115,34 @@ int main() {
             const int id = std::stoi(request.matches[1]);
             const auto contact = store.GetContact(id);
             if (!contact) {
-                response.status = 404;
-                response.set_content(ErrorBody("not_found", "contact not found").dump(),
-                                     "application/json; charset=utf-8");
+                send_not_found(response, "contact not found");
                 return;
             }
             response.status = 200;
             response.set_content(ContactToJson(*contact).dump(), "application/json; charset=utf-8");
         } catch (...) {
-            response.status = 404;
-            response.set_content(ErrorBody("not_found", "contact not found").dump(),
-                                 "application/json; charset=utf-8");
+            send_not_found(response, "contact not found");
         }
+    });
+
+    // Theme 1: Contact Agenda - DELETE /contacts/{id}
+    server.Delete(R"(/contacts/(\d+))", [&](const httplib::Request& request, httplib::Response& response) {
+        try {
+            const int id = std::stoi(request.matches[1]);
+            if (!store.DeleteContact(id)) {
+                send_not_found(response, "contact not found");
+                return;
+            }
+            response.status = 204;
+        } catch (...) {
+            send_not_found(response, "contact not found");
+        }
+    });
+
+    // Theme 1: Contact Agenda - GET /stats
+    server.Get("/stats", [&](const httplib::Request&, httplib::Response& response) {
+        response.status = 200;
+        response.set_content(StatsToJson(store.GetStats()).dump(), "application/json; charset=utf-8");
     });
 
     server.set_error_handler([](const httplib::Request&, httplib::Response& response) {

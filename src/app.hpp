@@ -62,6 +62,24 @@ inline nlohmann::json ContactsToJson(const std::vector<Contact>& contacts) {
     return array;
 }
 
+/// Statistics summary for the contacts agenda.
+struct ContactStats {
+    int total = 0;
+    std::map<std::string, int> by_category{
+        {"family", 0},
+        {"friends", 0},
+        {"work", 0},
+        {"other", 0},
+    };
+};
+
+inline nlohmann::json StatsToJson(const ContactStats& stats) {
+    return {
+        {"total", stats.total},
+        {"by_category", stats.by_category},
+    };
+}
+
 /// Validates that name has between 1 and L (50) characters.
 inline bool IsValidName(const std::string& name) {
     return !name.empty() && name.size() <= kMaxNameLength;
@@ -77,9 +95,9 @@ inline bool IsValidEmail(const std::string& email) {
     if (email.find('@', at_pos + 1) != std::string::npos) {
         return false;
     }
-    // At least one '.' after '@'
+    // At least one '.' after '@', with text before and after the dot
     const size_t dot_pos = email.find('.', at_pos + 1);
-    if (dot_pos == std::string::npos) {
+    if (dot_pos == std::string::npos || dot_pos == at_pos + 1 || email.back() == '.') {
         return false;
     }
     return true;
@@ -189,6 +207,23 @@ public:
     /// Returns a copy of all contacts.
     std::vector<Contact> GetAllContacts() {
         return GetContacts();
+    }
+
+    /// Deletes a contact by ID. Returns true if a contact was removed.
+    bool DeleteContact(int id) {
+        std::lock_guard<std::mutex> guard(mutex_);
+        return contacts_.erase(id) > 0;
+    }
+
+    /// Returns total number of contacts and counts per category.
+    ContactStats GetStats() {
+        std::lock_guard<std::mutex> guard(mutex_);
+        ContactStats stats;
+        stats.total = static_cast<int>(contacts_.size());
+        for (const auto& [id, contact] : contacts_) {
+            stats.by_category[contact.category]++;
+        }
+        return stats;
     }
 
 private:

@@ -34,8 +34,9 @@ curl http://localhost:8080/version
 
 ## Testare
 
-```
 Aplicatia ruleaza ca microserviciu containerizat si expune endpoint-uri REST pentru interactiunea cu clientii.
+
+```
 cmake -B build -DBUILD_TESTS=ON
 cmake --build build -j
 ./build/tests
@@ -52,6 +53,8 @@ cmake --build build -j
 | `/contacts` | POST | Adauga un contact in agenda (valideaza datele si unicitatea emailului) |
 | `/contacts` | GET | Listeaza contactele ordonate dupa nume (suporta filtrele category si q) |
 | `/contacts/{id}` | GET | Detaliile unui contact sau 404 not found |
+| `/contacts/{id}` | DELETE | Sterge un contact (204 la succes, 404 daca nu exista) |
+| `/stats` | GET | Numarul total de contacte si distributia pe categorii |
 
 ## Decizii de implementare
 
